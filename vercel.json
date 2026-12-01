@@ -1,4 +1,9 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "qualification/windows-cross-spawn-20261201": false
+    }
+  },
   "headers": [
     {
       "source": "/(.*)",

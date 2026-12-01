@@ -1,0 +1,9 @@
+{
+  "name": "purama-windows-dependency-check",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "cross-spawn-v6": "npm:cross-spawn@6.0.7",
+    "cross-spawn-v7": "npm:cross-spawn@7.1.2"
+  }
+}

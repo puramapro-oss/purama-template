@@ -1,0 +1,28 @@
+name: Windows dependency compatibility
+on:
+  push:
+    branches:
+      - qualification/windows-cross-spawn-20261201
+    paths:
+      - 'qa/windows-dependencies/**'
+      - '.github/workflows/windows-dependency-check.yml'
+permissions:
+  contents: read
+jobs:
+  dependency-check:
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - name: Obtain public test fixture
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: qa/windows-dependencies
+      - name: Install exact public packages and check native process results
+        working-directory: qa/windows-dependencies
+        shell: pwsh
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node check.cjs --require-windows
+          exit $LASTEXITCODE
