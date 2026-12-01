@@ -27,6 +27,7 @@ class BootstrapDeploymentTests(unittest.TestCase):
             self.stub(name, "exit 0")
         self.stub("npx", """
 test "$1" = 'create-next-app@latest'
+case " $* " in *' --disable-git '*) ;; *) exit 64 ;; esac
 case " $* " in
     *' --src-dir '*) mkdir -p "$2/src/app" ;;
     *) mkdir -p "$2/app" ;;

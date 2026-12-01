@@ -56,7 +56,7 @@ npx create-next-app@latest "$SLUG" \
   --typescript \
   --tailwind \
   --app \
-  --no-git \
+  --disable-git \
   --src-dir \
   --import-alias "@/*" \
   --yes \
