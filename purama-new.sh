@@ -56,8 +56,8 @@ npx create-next-app@latest "$SLUG" \
   --typescript \
   --tailwind \
   --app \
-  --no-git \
-  --no-src-dir \
+  --disable-git \
+  --src-dir \
   --import-alias "@/*" \
   --yes \
   2>&1 | tail -5
@@ -169,8 +169,13 @@ body {
 }
 ENDCSS
 
-# Replace color placeholder
-sed -i '' "s|APP_COLOR_PLACEHOLDER|${COLOR}|g" src/app/globals.css
+# Apply the theme without a platform-specific in-place sed invocation.
+node -e '
+  const fs = require("node:fs");
+  const file = "src/app/globals.css";
+  const css = fs.readFileSync(file, "utf8").split("APP_COLOR_PLACEHOLDER").join(process.argv[1]);
+  fs.writeFileSync(file, css);
+' -- "$COLOR"
 
 # ── 4b. Root layout ───────────────────────────────────────────
 cat > src/app/layout.tsx << ENDLAYOUT
@@ -438,10 +443,16 @@ ok ".env.local généré"
 # ── 6. Supabase schema ─────────────────────────────────────────
 log "Création schéma Supabase '${SLUG}'…"
 
-PGPASS="${POSTGRES_PASSWORD}" psql \
+if PGPASSWORD="${POSTGRES_PASSWORD}" psql --no-password \
   "host=${POSTGRES_HOST} port=5432 dbname=postgres user=supabase_admin sslmode=require" \
   -c "CREATE SCHEMA IF NOT EXISTS \"${SLUG}\";" \
-  2>/dev/null && ok "Schéma '${SLUG}' créé" || warn "Schéma déjà existant ou connexion échouée (normal en CI)"
+  2>/dev/null; then
+  schema_status="$SLUG — schéma disponible"
+  ok "$schema_status"
+else
+  schema_status="$SLUG — schéma non confirmé"
+  warn "$schema_status"
+fi
 
 # ── 7. Git init ────────────────────────────────────────────────
 log "Git init…"
@@ -462,17 +473,24 @@ git commit -m "feat(${SLUG}): P0 — init Purama app '${NOM}' via purama-new.sh"
 ok "Git init"
 
 # ── 8. GitHub repo ─────────────────────────────────────────────
-if command -v gh >/dev/null && [[ -n "$GH_TOKEN" ]]; then
+github_status="non demandé (GH_TOKEN absent)"
+if [[ -n "$GH_TOKEN" ]] && ! command -v gh >/dev/null; then
+  github_status="création ou envoi non confirmé (CLI gh absent)"
+  warn "$github_status"
+elif [[ -n "$GH_TOKEN" ]]; then
   log "Création repo GitHub puramapro-oss/${SLUG}…"
-  GH_TOKEN="$GH_TOKEN" gh repo create "puramapro-oss/${SLUG}" \
+  if GH_TOKEN="$GH_TOKEN" gh repo create "puramapro-oss/${SLUG}" \
     --private \
     --description "${DESCRIPTION}" \
     --source=. \
     --remote=origin \
-    --push \
-    2>&1 && ok "GitHub repo créé + push" || warn "GitHub repo: échec (continuer sans)"
-else
-  warn "GH_TOKEN absent — skipping GitHub (ajouter dans .env.secrets)"
+    --push; then
+    github_status="https://github.com/puramapro-oss/${SLUG}"
+    ok "GitHub repo créé + push"
+  else
+    github_status="création ou envoi non confirmé"
+    warn "GitHub : $github_status"
+  fi
 fi
 
 # ── 9. Vercel deploy ──────────────────────────────────────────
@@ -482,7 +500,7 @@ vercel link \
   --scope "$VERCEL_TEAM" \
   --project "${SLUG}" \
   --yes \
-  2>&1 | tail -3 || true
+  2>&1 | tail -3 || fail "Échec du rattachement au projet Vercel '$SLUG'."
 
 # Push env vars to Vercel
 log "Push env vars Vercel…"
@@ -491,17 +509,18 @@ while IFS= read -r line; do
   key="${line%%=*}"
   val="${line#*=}"
   [[ -z "$key" || -z "$val" ]] && continue
-  vercel env add "$key" production \
+  printf '%s' "$val" | vercel env add "$key" production \
     --token "$VERCEL_TOKEN" \
     --scope "$VERCEL_TEAM" \
-    <<< "$val" 2>/dev/null || true
+    >/dev/null 2>&1 || fail "Échec de la configuration de la variable Vercel '$key'."
 done < .env.local
 
 vercel --prod \
   --token "$VERCEL_TOKEN" \
   --scope "$VERCEL_TEAM" \
   --yes \
-  2>&1 | tail -5 && ok "Deploy Vercel OK" || warn "Deploy Vercel: vérifier manuellement"
+  2>&1 | tail -5 || fail "Échec du déploiement Vercel de '$SLUG'."
+ok "Deploy Vercel OK"
 
 # ── 10. Summary ────────────────────────────────────────────────
 echo ""
@@ -510,9 +529,9 @@ echo -e "${GREEN}✅ ${NOM} (${SLUG}) créé en $(date)${RESET}"
 echo -e "${GREEN}════════════════════════════════════════${RESET}"
 echo ""
 echo "  📁 Dossier   : $APP_DIR"
-echo "  🌐 URL prod  : https://${SLUG}.purama.dev"
-echo "  🐙 GitHub    : https://github.com/puramapro-oss/${SLUG}"
-echo "  🗄️  Schéma DB : ${SLUG}"
+echo "  🌐 Domaine prévu : https://${SLUG}.purama.dev"
+echo "  🐙 GitHub    : $github_status"
+echo "  🗄️  Schéma DB : $schema_status"
 echo "  🎨 Couleur   : ${COLOR}"
 echo ""
 echo "  Prochaines étapes:"

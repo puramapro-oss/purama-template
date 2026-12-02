@@ -53,7 +53,8 @@
   "installCommand": "git config --global url.\"https://${SMARANA_GIT_TOKEN}@github.com/\".insteadOf \"ssh://git@github.com/\" && npm install",
   "git": {
     "deploymentEnabled": {
-      "fix/template-auth-account-guards-20261122": false
+      "fix/template-auth-account-guards-20261122": false,
+      "qualification/template-reception-20261202": false
     }
   }
 }
